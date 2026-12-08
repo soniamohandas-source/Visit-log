@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visit Log</title>
+<style>
+body{font-family:sans-serif;margin:0;padding:12px;background:#f2f4f7}
+h2{text-align:center;color:#0b5cad}
+input,select{width:100%;box-sizing:border-box;font-size:18px;padding:12px;margin:6px 0;border:1px solid #bbb;border-radius:8px}
+.row{display:flex;gap:8px}
+button{width:100%;font-size:19px;padding:14px;margin:6px 0;border:0;border-radius:10px;color:#fff;background:#1a8f3c}
+.b{background:#0b5cad}
+#kmShow{text-align:center;font-size:18px;font-weight:bold;color:#0b5cad}
+#list{background:#fff;padding:10px;border-radius:10px;font-size:15px;margin-top:10px}
+</style>
+</head>
+<body>
+<h2>Home Visit</h2>
+<input id="name" placeholder="Patient name">
+<select id="work"><option>Fit device</option><option>Take back device</option><option>Fix device</option></select>
+<select id="dur"><option>1 day</option><option>2 days</option><option>3 days</option><option>5 days</option><option>7 days</option><option>14 days</option></select>
+<input id="amt" type="number" placeholder="Amount ₹">
+<input id="loc" placeholder="Location / area">
+<div class="row">
+  <input id="s" type="number" placeholder="Starting KM" oninput="calc()">
+  <input id="e" type="number" placeholder="Ending KM" oninput="calc()">
+</div>
+<div id="kmShow"></div>
+<button onclick="save()">✔ SAVE</button>
+<button class="b" onclick="send()">Send today on WhatsApp</button>
+<div id="list"></div>
+
+<script>
+const PHONE='918907535040';
+const $=id=>document.getElementById(id);
+const today=new Date().toLocaleDateString('en-IN');
+const km=()=>Math.max(0,(+$('e').value||0)-(+$('s').value||0));
+function calc(){$('kmShow').textContent=$('e').value?'Travelled: '+km()+' km':'';}
+const all=()=>JSON.parse(localStorage.visits||'[]');
+function save(){
+  if(!$('name').value)return alert('Enter patient name');
+  if($('e').value&&+$('e').value<+$('s').value)return alert('Ending KM is less than Starting KM');
+  const v=all();
+  v.push({date:today,name:$('name').value,work:$('work').value,dur:$('dur').value,
+          amt:+$('amt').value||0,loc:$('loc').value,s:$('s').value,e:$('e').value,km:km()});
+  localStorage.visits=JSON.stringify(v);
+  ['name','amt','loc','s','e'].forEach(i=>$(i).value='');calc();show();alert('Saved ✔');
+}
+function show(){
+  const t=all().filter(x=>x.date===today);
+  $('list').innerHTML='<b>Today: '+t.length+' visits · ₹'+t.reduce((a,x)=>a+x.amt,0)+' · '+t.reduce((a,x)=>a+x.km,0)+' km</b><br>'+
+    t.map(x=>x.name+' – '+x.work+' – '+x.dur+' – ₹'+x.amt+' – '+x.km+' km').join('<br>');
+}
+function send(){
+  const t=all().filter(x=>x.date===today);
+  if(!t.length)return alert('No visits saved today');
+  let m='Visits '+today+'\n';
+  t.forEach((x,i)=>m+=`\n${i+1}. ${x.name} – ${x.work}, ${x.dur}, ₹${x.amt}\n   KM ${x.s}→${x.e} = ${x.km} km\n   ${x.loc}`);
+  m+=`\n\nTotal ₹${t.reduce((a,x)=>a+x.amt,0)}, ${t.reduce((a,x)=>a+x.km,0)} km`;
+  window.open('https://wa.me/'+PHONE+'?text='+encodeURIComponent(m),'_blank');
+}
+show();
+</script>
+</body>
+</html>
