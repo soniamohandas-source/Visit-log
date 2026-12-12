@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,57 +9,125 @@ body{font-family:sans-serif;margin:0;padding:12px;background:#f2f4f7}
 h2{text-align:center;color:#0b5cad}
 input,select{width:100%;box-sizing:border-box;font-size:18px;padding:12px;margin:6px 0;border:1px solid #bbb;border-radius:8px}
 .row{display:flex;gap:8px}
+.sec{background:#fff;border-radius:10px;padding:4px 10px;margin:6px 0}
+.sec h4{margin:8px 0 2px;color:#555}
 button{width:100%;font-size:19px;padding:14px;margin:6px 0;border:0;border-radius:10px;color:#fff;background:#1a8f3c}
+button:disabled{opacity:.6}
 .b{background:#0b5cad}
 #kmShow{text-align:center;font-size:18px;font-weight:bold;color:#0b5cad}
 #list{background:#fff;padding:10px;border-radius:10px;font-size:15px;margin-top:10px}
+.item{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-top:1px solid #eee}
+.del{width:auto;font-size:14px;padding:6px 10px;margin:0;background:#c0392b}
 </style>
 </head>
 <body>
 <h2>Home Visit</h2>
-<input id="name" placeholder="Patient name">
-<select id="work"><option>Fit device</option><option>Take back device</option><option>Fix device</option></select>
-<select id="dur"><option>1 day</option><option>2 days</option><option>3 days</option><option>5 days</option><option>7 days</option><option>14 days</option></select>
-<input id="amt" type="number" placeholder="Amount ₹">
+<select id="work" onchange="toggleType()"><option>Fit device</option><option>Take back device</option><option>Others</option></select>
+
+<!-- Shown for Fit device / Take back device -->
+<div id="patientBox" class="sec">
+  <h4>Patient details</h4>
+  <input id="pname" placeholder="Patient name">
+  <select id="dur"><option>1 day</option><option>2 days</option><option>3 days</option><option>5 days</option><option>7 days</option><option>14 days</option></select>
+</div>
+
+<!-- Shown for Others -->
+<div id="shopBox" class="sec" style="display:none">
+  <h4>Shop details</h4>
+  <input id="sname" placeholder="Shop name">
+  <input id="spurpose" placeholder="Purpose (e.g. buying parts)">
+</div>
+
+<input id="amt" type="number" inputmode="numeric" min="0" placeholder="Amount ₹">
 <input id="loc" placeholder="Location / area">
 <div class="row">
-  <input id="s" type="number" placeholder="Starting KM" oninput="calc()">
-  <input id="e" type="number" placeholder="Ending KM" oninput="calc()">
+  <input id="s" type="number" inputmode="numeric" min="0" placeholder="Starting KM" oninput="calc()">
+  <input id="e" type="number" inputmode="numeric" min="0" placeholder="Ending KM" oninput="calc()">
 </div>
 <div id="kmShow"></div>
-<button onclick="save()">✔ SAVE</button>
+<button id="saveBtn" onclick="save()">✔ SAVE</button>
 <button class="b" onclick="send()">Send today on WhatsApp</button>
 <div id="list"></div>
 
 <script>
-const PHONE='918907535040';
+const PHONE='919995820219';
 const $=id=>document.getElementById(id);
-const today=new Date().toLocaleDateString('en-IN');
-const km=()=>Math.max(0,(+$('e').value||0)-(+$('s').value||0));
-function calc(){$('kmShow').textContent=$('e').value?'Travelled: '+km()+' km':'';}
-const all=()=>JSON.parse(localStorage.visits||'[]');
+// Compute the date each time, so a page left open past midnight still uses the right day
+const today=()=>new Date().toLocaleDateString('en-IN');
+// Escape text before putting it into the page
+const esc=t=>String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const isShop=()=>$('work').value==='Others';
+// KM only counts when BOTH readings are entered
+const km=()=>{
+  const s=$('s').value, e=$('e').value;
+  if(s===''||e==='')return 0;
+  return Math.max(0,+e-+s);
+};
+function calc(){
+  const s=$('s').value, e=$('e').value;
+  if(s!==''&&e!=='') $('kmShow').textContent=(+e<+s)?'Ending KM is less than Starting KM':'Travelled: '+km()+' km';
+  else $('kmShow').textContent='';
+}
+// Patient details for device work, shop details for Others; duration only when fitting
+function toggleType(){
+  const shop=isShop();
+  $('patientBox').style.display=shop?'none':'';
+  $('shopBox').style.display=shop?'':'none';
+  $('dur').style.display=$('work').value==='Fit device'?'':'none';
+}
+const all=()=>{ try{return JSON.parse(localStorage.visits||'[]')}catch(_){return []} };
+const store=v=>localStorage.visits=JSON.stringify(v);
+const todays=()=>all().filter(x=>x.date===today());
 function save(){
-  if(!$('name').value)return alert('Enter patient name');
-  if($('e').value&&+$('e').value<+$('s').value)return alert('Ending KM is less than Starting KM');
+  const shop=isShop();
+  const name=(shop?$('sname'):$('pname')).value.trim();
+  if(!name)return alert(shop?'Enter shop name':'Enter patient name');
+  const s=$('s').value, e=$('e').value;
+  if((s==='')!==(e===''))return alert('Enter both Starting KM and Ending KM, or leave both empty');
+  if(s!==''&&+e<+s)return alert('Ending KM is less than Starting KM');
+  if($('amt').value!==''&&+$('amt').value<0)return alert('Amount cannot be negative');
+  const btn=$('saveBtn'); btn.disabled=true;   // stop double-tap duplicates
   const v=all();
-  v.push({date:today,name:$('name').value,work:$('work').value,dur:$('dur').value,
-          amt:+$('amt').value||0,loc:$('loc').value,s:$('s').value,e:$('e').value,km:km()});
-  localStorage.visits=JSON.stringify(v);
-  ['name','amt','loc','s','e'].forEach(i=>$(i).value='');calc();show();alert('Saved ✔');
+  v.push({id:Date.now(),date:today(),type:shop?'shop':'patient',name,
+          work:$('work').value,
+          dur:$('work').value==='Fit device'?$('dur').value:'',
+          purpose:shop?$('spurpose').value.trim():'',
+          amt:+$('amt').value||0,loc:$('loc').value.trim(),s,e,km:km()});
+  store(v);
+  ['pname','sname','spurpose','amt','loc','s','e'].forEach(i=>$(i).value='');
+  calc();show();
+  setTimeout(()=>btn.disabled=false,800);
+  alert('Saved ✔');
+}
+function del(id){
+  if(!confirm('Delete this visit?'))return;
+  store(all().filter(x=>x.id!==id));
+  show();
+}
+function line(x){
+  if(x.type==='shop') return ['Shop: '+x.name,x.purpose,'₹'+x.amt,x.km?x.km+' km':''].filter(Boolean).join(' – ');
+  return [x.name,x.work,x.dur,'₹'+x.amt,x.km?x.km+' km':''].filter(Boolean).join(' – ');
 }
 function show(){
-  const t=all().filter(x=>x.date===today);
-  $('list').innerHTML='<b>Today: '+t.length+' visits · ₹'+t.reduce((a,x)=>a+x.amt,0)+' · '+t.reduce((a,x)=>a+x.km,0)+' km</b><br>'+
-    t.map(x=>x.name+' – '+x.work+' – '+x.dur+' – ₹'+x.amt+' – '+x.km+' km').join('<br>');
+  const t=todays();
+  $('list').innerHTML='<b>Today: '+t.length+' visits · ₹'+t.reduce((a,x)=>a+x.amt,0)+' · '+t.reduce((a,x)=>a+x.km,0)+' km</b>'+
+    t.map(x=>'<div class="item"><span>'+esc(line(x))+(x.loc?'<br><small>'+esc(x.loc)+'</small>':'')+'</span>'+
+      (x.id?'<button class="del" onclick="del('+x.id+')">✕</button>':'')+'</div>').join('');
 }
 function send(){
-  const t=all().filter(x=>x.date===today);
+  const t=todays();
   if(!t.length)return alert('No visits saved today');
-  let m='Visits '+today+'\n';
-  t.forEach((x,i)=>m+=`\n${i+1}. ${x.name} – ${x.work}, ${x.dur}, ₹${x.amt}\n   KM ${x.s}→${x.e} = ${x.km} km\n   ${x.loc}`);
+  let m='Visits '+today()+'\n';
+  t.forEach((x,i)=>{
+    if(x.type==='shop') m+=`\n${i+1}. Shop: ${x.name}${x.purpose?' – '+x.purpose:''}, ₹${x.amt}`;
+    else m+=`\n${i+1}. Patient: ${x.name} – ${x.work}${x.dur?', '+x.dur:''}, ₹${x.amt}`;
+    if(x.s!==''&&x.e!=='')m+=`\n   KM ${x.s}→${x.e} = ${x.km} km`;
+    if(x.loc)m+=`\n   ${x.loc}`;
+  });
   m+=`\n\nTotal ₹${t.reduce((a,x)=>a+x.amt,0)}, ${t.reduce((a,x)=>a+x.km,0)} km`;
-  window.open('https://wa.me/'+PHONE+'?text='+encodeURIComponent(m),'_blank');
+  location.href='https://wa.me/'+PHONE+'?text='+encodeURIComponent(m);
 }
+toggleType();
 show();
 </script>
 </body>
